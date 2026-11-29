@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Only window-change events from the apps a remote app-button can open, used to close that page again.
+     Keep packageNames in sync with ButtonRules.DESTINATION_PACKAGES. -->
+<accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:accessibilityEventTypes="typeWindowStateChanged"
+    android:accessibilityFeedbackType="feedbackGeneric"
+    android:accessibilityFlags="flagDefault"
+    android:canRetrieveWindowContent="false"
+    android:description="@string/service_description"
+    android:notificationTimeout="0"
+    android:packageNames="com.amazon.venezia,com.netflix.ninja,com.amazon.firebat,com.disney.disneyplus,com.peacocktv.peacockandroid,com.hulu.plus,com.amazon.firetv.youtube,com.cbs.ott,com.wbd.stream,com.apple.atve.amazon.appletv" />

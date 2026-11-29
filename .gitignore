@@ -1,0 +1,17 @@
+# Build output
+.gradle/
+build/
+app/build/
+local.properties
+.idea/
+*.iml
+
+# Personal / secret - never commit
+signing/
+*.jks
+*.keystore
+.firetv-device
+
+# Release kit staging (CI)
+dist/
+kit/

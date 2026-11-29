@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">HDMI Buttons</string>
+    <string name="service_label">HDMI Buttons (remote app keys)</string>
+    <string name="service_description">Switches your Govee sync box\'s HDMI input when you press a Fire TV remote app button you assigned, then closes the page that button opened. Only receives window changes from streaming apps and the Appstore; reads no screen content.</string>
+</resources>
