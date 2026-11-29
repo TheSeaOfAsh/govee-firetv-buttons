@@ -71,20 +71,26 @@ case "$COMMAND" in
         echo "Granting log access (READ_LOGS)"
         adb -s "$DEVICE" shell pm grant "$PKG" android.permission.READ_LOGS
         current="$(accessibility_list)"
-        if [ -z "$current" ] || [ "$current" = "null" ]; then
-            new="$SVC"
-        elif [[ ":$current:" == *":$SVC:"* ]]; then
+        if [[ ":$current:" == *":$SVC:"* ]]; then
             new="$current"
         else
-            new="$current:$SVC"
+            # Fire OS pre-starts new installs, possibly before the grant; restart the app so it gets log
+            # access. Only safe while the service isn't enabled (force-stop would disable it).
+            adb -s "$DEVICE" shell am force-stop "$PKG"
+            if [ -z "$current" ] || [ "$current" = "null" ]; then new="$SVC"; else new="$current:$SVC"; fi
         fi
         echo "Enabling the background service"
         adb -s "$DEVICE" shell settings put secure enabled_accessibility_services "$new"
         adb -s "$DEVICE" shell settings put secure accessibility_enabled 1
         adb -s "$DEVICE" shell dumpsys deviceidle whitelist "+$PKG" >/dev/null
         sleep 2
-        app STATUS
-        echo "Next: $0 configure"
+        status="$(app STATUS)"
+        echo "$status" | sed 's/ | /\n/g' | head -n 3
+        if [[ "$status" == *"log access=active"* ]]; then
+            echo "Next: $0 configure"
+        else
+            echo "Log access is not active yet, so presses won't be seen. Reboot the Fire TV and check: $0 status" >&2
+        fi
         ;;
     configure)
         resolve_device

@@ -99,7 +99,7 @@ public class AdbReceiver extends BroadcastReceiver {
                 String found = apiKey.isEmpty() ? "No API key set" : GoveeSetup.discover(ctx, apiKey, device);
                 String summary = found + " | " + summary(Config.load(ctx)) + notes;
                 EventLog.add("config updated: " + summary);
-                pending.setResultData(summary);
+                pending.setResultData(ascii(summary));
                 pending.finish();
             }, "govee-setup").start();
             return;
@@ -152,6 +152,7 @@ public class AdbReceiver extends BroadcastReceiver {
         Config c = Config.load(ctx);
         String learn = ButtonService.learnStatus;
         return "service=" + (ButtonService.running ? "running" : "not running")
+                + " | log access=" + LogAccess.describe(ctx)
                 + " | " + summary(c)
                 + (learn.isEmpty() ? "" : " | " + learn)
                 + " | last button: " + ButtonService.lastButton
@@ -165,8 +166,13 @@ public class AdbReceiver extends BroadcastReceiver {
 
     private void reply(String data) {
         if (isOrderedBroadcast()) {
-            setResultData(data);
+            setResultData(ascii(data));
         }
+    }
+
+    /** Plain ASCII for terminals that don't show UTF-8 (Windows PowerShell 5.1 shows the arrow as garbage). */
+    private static String ascii(String s) {
+        return s.replace("→", "->");
     }
 
     private static String trimmed(String s) {

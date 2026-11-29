@@ -76,7 +76,7 @@ Each button is identified by a marker from the log, such as `tag:r_btn_app_12` (
 
 - `status.ps1` / `hdmibuttons.sh status` shows the app's state and its recent events: presses, how long each switch took, page closing.
 - The HDMI Buttons app on the TV shows the same, plus *Test HDMI 1-4* buttons.
-- Nothing happens on a press? Check the status. "Log access MISSING" or "service NOT ENABLED" means run install again and reboot the Fire TV. "not assigned" means learn the button.
+- Nothing happens on a press? Check the status. If log access isn't "active", or the service isn't running, run install again; if that doesn't fix it, reboot the Fire TV. "not assigned" means learn the button.
 - The page doesn't close: `configure.ps1 -KeepPageOpen` turns closing off, and `-ClosePage` turns it back on.
 - Fire OS updates are the most likely thing to break this. If you rely on it, consider postponing updates.
 
@@ -89,6 +89,7 @@ P=io.github.theseaofash.hdmibuttons
 adb connect 192.168.1.50:5555
 adb install -r HDMIButtons-1.0.0.apk
 adb shell pm grant $P android.permission.READ_LOGS
+adb shell am force-stop $P        # restart so the grant takes effect (Fire OS pre-starts new apps)
 adb shell settings get secure enabled_accessibility_services     # note what's there
 adb shell settings put secure enabled_accessibility_services "<existing entries, if any>:$P/.ButtonService"
 adb shell settings put secure accessibility_enabled 1

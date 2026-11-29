@@ -1,8 +1,6 @@
 package io.github.theseaofash.hdmibuttons;
 
-import android.Manifest;
 import android.app.Activity;
-import android.content.pm.PackageManager;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -138,7 +136,6 @@ public class StatusActivity extends Activity {
 
     private void refresh() {
         Config c = Config.load(this);
-        boolean logs = checkSelfPermission(Manifest.permission.READ_LOGS) == PackageManager.PERMISSION_GRANTED;
         String enabled = Settings.Secure.getString(getContentResolver(), Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
         boolean listed = enabled != null && enabled.contains(getPackageName() + "/");
         StringBuilder t = new StringBuilder();
@@ -147,7 +144,7 @@ public class StatusActivity extends Activity {
             t.append(">> ").append(learn).append("\n\n");
         }
         t.append("Background service: ").append(ButtonService.running ? "running" : (listed ? "enabled, not running yet" : "NOT ENABLED (see setup)"))
-                .append("\nLog access (READ_LOGS): ").append(logs ? "granted" : "MISSING (see setup)")
+                .append("\nLog access (READ_LOGS): ").append(LogAccess.describe(this))
                 .append("\nSync box: ").append(c.deviceSummary()).append("   API key: ").append(c.maskedKey())
                 .append("\nClose the page a button opens: ").append(c.dismiss ? "yes" : "no")
                 .append("\n\nAssigned buttons:\n  ").append(c.mappingSummary("\n  "))

@@ -1,8 +1,6 @@
 package io.github.theseaofash.hdmibuttons;
 
-import android.Manifest;
 import android.accessibilityservice.AccessibilityService;
-import android.content.pm.PackageManager;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
@@ -63,8 +61,7 @@ public class ButtonService extends AccessibilityService implements LogWatcher.Li
         net = Executors.newSingleThreadExecutor();
         watcher = new LogWatcher(this);
         watcher.start();
-        boolean logs = checkSelfPermission(Manifest.permission.READ_LOGS) == PackageManager.PERMISSION_GRANTED;
-        EventLog.add("service connected; READ_LOGS " + (logs ? "granted" : "MISSING - buttons can't be seen"));
+        EventLog.add("service connected; log access " + LogAccess.describe(this));
     }
 
     @Override

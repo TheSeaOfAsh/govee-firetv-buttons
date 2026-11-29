@@ -18,6 +18,14 @@ public class GoveeClientTest {
     }
 
     @Test
+    public void logGroupCheck() {
+        // Groups lines captured from the app process without and with log access.
+        assertFalse(LogAccess.hasGroup(" 3003 9997 20268 50268 ", 1007));
+        assertTrue(LogAccess.hasGroup("\t1007 3003 9997 20268 50268 ", 1007));
+        assertFalse(LogAccess.hasGroup(" 10071 3003", 1007));
+    }
+
+    @Test
     public void escapesJson() {
         assertEquals("a\\\"b\\\\c\\n", GoveeClient.json("a\"b\\c\n"));
     }

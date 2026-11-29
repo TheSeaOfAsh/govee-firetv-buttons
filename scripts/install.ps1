@@ -25,6 +25,9 @@ $current = ((Invoke-Adb shell settings get secure enabled_accessibility_services
 $entries = @()
 if ($current -and $current -ne 'null') { $entries = @($current -split ':' | Where-Object { $_ }) }
 if ($entries -notcontains $ServiceComponent) {
+    # Fire OS pre-starts newly installed apps, possibly before the grant above; restart the app so it
+    # gets log access. Only safe while the service isn't enabled (force-stop would disable it).
+    Invoke-Adb shell am force-stop $Package | Out-Null
     $entries += $ServiceComponent
     "Enabling the background service"
     Invoke-Adb shell settings put secure enabled_accessibility_services ($entries -join ':') | Out-Null
@@ -37,6 +40,11 @@ Invoke-Adb shell dumpsys deviceidle whitelist "+$Package" | Out-Null
 
 Start-Sleep -Seconds 2
 ""
-Invoke-HdmiCommand $Device 'STATUS'
+$status = Invoke-HdmiCommand $Device 'STATUS'
+$status -split ' \| ' | Select-Object -First 3
 ""
-"Next: .\scripts\configure.ps1 (once) to give it your Govee API key."
+if ($status -match 'log access=active') {
+    "Next: .\scripts\configure.ps1 (once) to give it your Govee API key."
+} else {
+    Write-Host 'Log access is not active yet, so button presses will not be seen. Reboot the Fire TV (Settings > My Fire TV > Restart) and check again with .\scripts\status.ps1' -ForegroundColor Yellow
+}
