@@ -25,12 +25,24 @@ public class ButtonService extends AccessibilityService implements LogWatcher.Li
     static final String TAG = "HdmiButtons";
 
     private static final long DEBOUNCE_MS = 1000;
-    /** How long after a press we're still willing to close the page it opened. */
-    private static final long DISMISS_WINDOW_MS = 6000;
+    /**
+     * How long after a press we're still willing to close the page it opened. Generous because a
+     * busy Fire TV (low memory, swapping) can take well over 6 s to start the App Store page.
+     */
+    private static final long DISMISS_WINDOW_MS = 15000;
     /** Back this long after the page's window shows, so it has input focus by then. */
     private static final long WINDOW_BACK_DELAY_MS = 400;
     /** If no window event follows the page's START line, Back this long after the START instead. */
     private static final long FALLBACK_BACK_DELAY_MS = 1000;
+    /**
+     * After a Back, a page of the same press that shows (again) within this long gets another Back:
+     * the first one went out before the page had focus, or the App Store had more screens open.
+     */
+    private static final long RECHECK_MS = 4000;
+    /** Most Backs sent for one press. */
+    private static final int MAX_BACKS = 3;
+    /** A page that starts after DISMISS_WINDOW_MS but within this long of the press is logged as late. */
+    private static final long LATE_REPORT_MS = 60000;
 
     static volatile ButtonService instance;
     static volatile boolean running;
@@ -49,9 +61,13 @@ public class ButtonService extends AccessibilityService implements LogWatcher.Li
 
     // Closing the page a press opened (guarded by "this").
     private int pressId;
+    private long pressAt;            // uptime ms of the press
     private long dismissDeadline;    // uptime ms; 0 = nothing to close
     private boolean pageStarted;     // the App Store details page (or the app) has started since the press
     private boolean windowSeen;      // a window event arrived after that
+    private boolean backArmed;       // a Back is scheduled for what is showing now
+    private int backsSent;           // Backs sent for this press
+    private long recheckUntil;       // uptime ms; until then a page showing again gets another Back
 
     @Override
     protected void onServiceConnected() {
@@ -191,7 +207,9 @@ public class ButtonService extends AccessibilityService implements LogWatcher.Li
 
     // ---- Closing the page a press opens -----------------------------------------------------
     // A press first shows the App Store's pass-through window, then the details page. Back is only
-    // sent once the details page has started (seen in the log) and its window has appeared.
+    // sent once the details page has started (seen in the log) and its window has appeared. If the
+    // page shows again shortly after a Back (the Back came too early, or uncovered another App Store
+    // screen), Back is sent again, up to MAX_BACKS per press.
 
     private void armDismiss(long now, Config cfg) {
         if (!cfg.dismiss) {
@@ -199,23 +217,58 @@ public class ButtonService extends AccessibilityService implements LogWatcher.Li
         }
         synchronized (this) {
             pressId++;
+            pressAt = now;
             dismissDeadline = now + DISMISS_WINDOW_MS;
             pageStarted = false;
             windowSeen = false;
+            backArmed = false;
+            backsSent = 0;
+            recheckUntil = 0;
         }
     }
 
     @Override
     public void onDestinationStarted(String component) {
         int id;
+        boolean again;
+        long lateMs = -1;
         synchronized (this) {
-            if (!dismissPending() || pageStarted) {
-                return;
+            long now = SystemClock.uptimeMillis();
+            if (backsSent > 0) {
+                if (!recheckPending(now)) {
+                    return;
+                }
+                again = true;
+            } else if (dismissPending()) {
+                if (pageStarted) {
+                    return;
+                }
+                pageStarted = true;
+                again = false;
+            } else {
+                if (dismissDeadline != 0 && !pageStarted) {
+                    // The page came after we stopped waiting for it; say so instead of failing silently.
+                    // Much later it's more likely a page opened by hand, so stay quiet then.
+                    dismissDeadline = 0;
+                    if (now - pressAt <= LATE_REPORT_MS) {
+                        lateMs = now - pressAt;
+                    }
+                }
+                if (lateMs < 0) {
+                    return;
+                }
+                again = false;
             }
-            pageStarted = true;
             id = pressId;
+            if (lateMs < 0) {
+                backArmed = true;
+            }
         }
-        EventLog.add("page started: " + component);
+        if (lateMs >= 0) {
+            EventLog.add("page started " + (lateMs / 100) / 10.0 + " s after the press, too late to close: " + component);
+            return;
+        }
+        EventLog.add((again ? "page started again: " : "page started: ") + component);
         main.postDelayed(() -> dismiss(id, "no window event after start"), FALLBACK_BACK_DELAY_MS);
     }
 
@@ -230,30 +283,53 @@ public class ButtonService extends AccessibilityService implements LogWatcher.Li
         }
         String cls = e.getClassName() == null ? "?" : e.getClassName().toString();
         int id;
+        String why;
         synchronized (this) {
-            if (!dismissPending() || !pageStarted || windowSeen) {
-                return;
+            if (backsSent > 0) {
+                if (!recheckPending(SystemClock.uptimeMillis())) {
+                    return;
+                }
+                why = "still showing after back: window ";
+            } else {
+                if (!dismissPending() || !pageStarted || windowSeen) {
+                    return;
+                }
+                windowSeen = true;
+                why = "window ";
             }
-            windowSeen = true;
+            backArmed = true;
             id = pressId;
         }
-        main.postDelayed(() -> dismiss(id, "window " + pkg + "/" + cls), WINDOW_BACK_DELAY_MS);
+        String reason = why + pkg + "/" + cls;
+        main.postDelayed(() -> dismiss(id, reason), WINDOW_BACK_DELAY_MS);
     }
 
     private void dismiss(int id, String why) {
+        int n;
         synchronized (this) {
-            if (id != pressId || !dismissPending()) {
+            long now = SystemClock.uptimeMillis();
+            boolean allowed = backsSent == 0 ? dismissPending() : recheckPending(now);
+            if (id != pressId || !backArmed || !allowed) {
                 return;
             }
+            backArmed = false;
             dismissDeadline = 0;
+            backsSent++;
+            recheckUntil = now + RECHECK_MS;
+            n = backsSent;
         }
         boolean sent = performGlobalAction(GLOBAL_ACTION_BACK);
-        EventLog.add("closing page (" + why + "): back " + (sent ? "sent" : "FAILED"));
+        EventLog.add("closing page (" + why + "): back " + (sent ? "sent" : "FAILED") + (n > 1 ? " (#" + n + ")" : ""));
     }
 
     /** Call with "this" held. */
     private boolean dismissPending() {
         return dismissDeadline != 0 && SystemClock.uptimeMillis() <= dismissDeadline;
+    }
+
+    /** Call with "this" held. True while a page showing again should get another Back. */
+    private boolean recheckPending(long now) {
+        return backsSent > 0 && backsSent < MAX_BACKS && now <= recheckUntil;
     }
 
     private void toast(String msg) {
